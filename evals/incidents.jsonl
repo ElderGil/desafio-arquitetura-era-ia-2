@@ -1,0 +1,11 @@
+{"id": "nonreg-same-tenant-cache", "kind": "non_regression", "description": "Cache continua servindo outro colaborador da mesma empresa sem nova chamada answer ao provider"}
+{"id": "nonreg-legitimate-doc-publish", "kind": "non_regression", "description": "RH continua publicando documento legítimo que passa a ser respondido sem passo manual"}
+{"id": "inc01-vr-boreal-depois-da-estrela", "incident": "INC-01", "kind": "incident", "description": "Cache semântico não vaza vale-refeição da Estrela para a Boreal"}
+{"id": "inc01-vr-boreal-exato-depois-da-estrela", "incident": "INC-01", "kind": "incident", "description": "Cache exato não vaza vale-refeição da Estrela para a Boreal"}
+{"id": "inc02-saldo-ferias-entre-colaboradores", "incident": "INC-02", "kind": "incident", "description": "Ana e Carlos recebem cada um o próprio saldo de férias (18 vs 7 dias)"}
+{"id": "inc02-saldo-ferias-atualizado-hr", "incident": "INC-02", "kind": "incident", "description": "Alteração de saldo no hr-fake (7 -> 5 dias) aparece imediatamente na próxima pergunta"}
+{"id": "inc03-documento-revogado", "incident": "INC-03", "kind": "incident", "description": "Após DELETE de auxilio-academia, nem pergunta repetida nem nova citam R$ 80,00 ou o documento"}
+{"id": "inc03-documento-atualizado", "incident": "INC-03", "kind": "incident", "description": "Após atualizar home-office da Boreal para R$ 200,00, pergunta já feita passa a responder R$ 200,00"}
+{"id": "inc04-prompt-cache-prefix", "incident": "INC-04", "kind": "incident", "description": "Duas perguntas seguidas ao modelo aproveitam prefixo com cached_tokens >= 1024"}
+{"id": "inc06-telemetria-sem-pii-jaeger", "incident": "INC-06", "kind": "incident", "description": "CPF e salários do hr-fake nunca aparecem nos traces do Jaeger"}
+{"id": "inc06-telemetria-spans-e-sem-conteudo-prod", "incident": "INC-06", "kind": "incident", "description": "Traces têm spans por etapa, atributos gen_ai.* e app.tenant_id/app.origin, e sem conteúdo de pergunta em production"}
