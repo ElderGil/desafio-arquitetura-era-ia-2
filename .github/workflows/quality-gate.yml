@@ -1,0 +1,41 @@
+name: Quality Gate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Start stack with Docker Compose
+        run: |
+          docker compose down -v --remove-orphans
+          docker compose up -d --build --wait
+          curl -sf http://localhost:8000/health
+
+      - name: Run paired quality gate against v1-baseline
+        run: python3 evals/gate.py
+
+      - name: Upload gate report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gate-report
+          path: evals/reports/gate-latest.json
+          if-no-files-found: warn
+
+      - name: Dump compose logs on failure
+        if: failure()
+        run: docker compose logs --tail=80 app otel-collector
+
+      - name: Tear down stack
+        if: always()
+        run: docker compose down -v --remove-orphans

@@ -25,23 +25,33 @@ CREATE TABLE IF NOT EXISTS chunks (
     ordinal   INT NOT NULL,
     title     TEXT NOT NULL,
     content   TEXT NOT NULL,
-    embedding VECTOR({config.EMBEDDING_DIMENSIONS}) NOT NULL
+    embedding VECTOR({config.EMBEDDING_DIMENSIONS}) NOT NULL,
+    FOREIGN KEY (tenant_id, doc_id)
+        REFERENCES documents (tenant_id, doc_id)
+        ON DELETE CASCADE
 );
 
+CREATE INDEX IF NOT EXISTS idx_chunks_tenant_doc ON chunks (tenant_id, doc_id);
+
 CREATE TABLE IF NOT EXISTS answer_cache (
-    cache_key  TEXT PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
+    cache_key  TEXT NOT NULL,
     question   TEXT NOT NULL,
     response   JSONB NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (tenant_id, cache_key)
 );
 
 CREATE TABLE IF NOT EXISTS semantic_cache (
     id         BIGSERIAL PRIMARY KEY,
+    tenant_id  TEXT NOT NULL,
     question   TEXT NOT NULL,
     embedding  VECTOR({config.EMBEDDING_DIMENSIONS}) NOT NULL,
     response   JSONB NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+CREATE INDEX IF NOT EXISTS idx_semantic_cache_tenant ON semantic_cache (tenant_id);
 """
 
 

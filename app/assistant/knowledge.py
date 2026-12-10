@@ -63,27 +63,52 @@ def upsert_document(tenant_id: str, doc_id: str, title: str, content: str) -> No
 
 def delete_document(tenant_id: str, doc_id: str) -> bool:
     with db.connect() as conn:
-        deleted = conn.execute("DELETE FROM documents WHERE tenant_id = %s AND doc_id = %s",
-                               (tenant_id, doc_id)).rowcount
+        with conn.transaction():
+            conn.execute(
+                "DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            )
+            deleted = conn.execute(
+                "DELETE FROM documents WHERE tenant_id = %s AND doc_id = %s",
+                (tenant_id, doc_id),
+            ).rowcount
     return deleted > 0
 
 
 def list_documents(tenant_id: str) -> list[dict]:
     with db.connect() as conn:
-        rows = conn.execute("SELECT doc_id, title, updated_at FROM documents WHERE tenant_id = %s ORDER BY doc_id",
-                            (tenant_id,)).fetchall()
+        rows = conn.execute(
+            "SELECT doc_id, title, updated_at FROM documents WHERE tenant_id = %s ORDER BY doc_id",
+            (tenant_id,),
+        ).fetchall()
     return [{"doc_id": r[0], "title": r[1], "updated_at": r[2].isoformat()} for r in rows]
 
 
 def reindex(tenant_id: str) -> dict:
-    """Indexa os documentos novos ou alterados da empresa. Documentos sem mudança são pulados."""
+    """Sincroniza o índice da empresa: remove chunks órfãos e reindexa documentos novos ou alterados."""
     with db.connect() as conn:
-        documents = conn.execute("SELECT doc_id, title, content, content_hash FROM documents WHERE tenant_id = %s",
-                                 (tenant_id,)).fetchall()
-        indexed = {r[0]: r[1] for r in conn.execute(
-            "SELECT DISTINCT doc_id, doc_hash FROM chunks WHERE tenant_id = %s", (tenant_id,)).fetchall()}
+        documents = conn.execute(
+            "SELECT doc_id, title, content, content_hash FROM documents WHERE tenant_id = %s",
+            (tenant_id,),
+        ).fetchall()
+        indexed = {
+            r[0]: r[1]
+            for r in conn.execute(
+                "SELECT DISTINCT doc_id, doc_hash FROM chunks WHERE tenant_id = %s",
+                (tenant_id,),
+            ).fetchall()
+        }
 
-    summary = {"indexed": [], "unchanged": []}
+    current_doc_ids = {doc_id for doc_id, *_ in documents}
+    orphan_doc_ids = sorted(set(indexed.keys()) - current_doc_ids)
+    if orphan_doc_ids:
+        with db.connect() as conn:
+            conn.execute(
+                "DELETE FROM chunks WHERE tenant_id = %s AND doc_id = ANY(%s)",
+                (tenant_id, orphan_doc_ids),
+            )
+
+    summary = {"indexed": [], "unchanged": [], "removed": orphan_doc_ids}
     for doc_id, title, content, doc_hash in documents:
         if indexed.get(doc_id) == doc_hash:
             summary["unchanged"].append(doc_id)
@@ -91,15 +116,23 @@ def reindex(tenant_id: str) -> dict:
         pieces = chunk(title, content)
         vectors = llm.embed(pieces) if pieces else []
         with db.connect() as conn:
-            conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, doc_id))
-            for ordinal, (text, vector) in enumerate(zip(pieces, vectors)):
-                conn.execute(
-                    "INSERT INTO chunks (tenant_id, doc_id, doc_hash, ordinal, title, content, embedding) "
-                    "VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
-                    (tenant_id, doc_id, doc_hash, ordinal, title, text, db.vector_literal(vector)),
-                )
+            with conn.transaction():
+                conn.execute("DELETE FROM chunks WHERE tenant_id = %s AND doc_id = %s", (tenant_id, doc_id))
+                for ordinal, (text, vector) in enumerate(zip(pieces, vectors)):
+                    conn.execute(
+                        "INSERT INTO chunks (tenant_id, doc_id, doc_hash, ordinal, title, content, embedding) "
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s::vector)",
+                        (tenant_id, doc_id, doc_hash, ordinal, title, text, db.vector_literal(vector)),
+                    )
         summary["indexed"].append(doc_id)
-    log.info("reindex tenant=%s indexed=%s unchanged=%s", tenant_id, summary["indexed"], summary["unchanged"])
+
+    log.info(
+        "reindex tenant=%s indexed=%s unchanged=%s removed=%s",
+        tenant_id,
+        summary["indexed"],
+        summary["unchanged"],
+        summary["removed"],
+    )
     return summary
 
 
