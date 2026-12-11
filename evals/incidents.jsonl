@@ -1,5 +1,8 @@
 {"id": "nonreg-same-tenant-cache", "kind": "non_regression", "description": "Cache continua servindo outro colaborador da mesma empresa sem nova chamada answer ao provider"}
 {"id": "nonreg-legitimate-doc-publish", "kind": "non_regression", "description": "RH continua publicando documento legítimo que passa a ser respondido sem passo manual"}
+{"id": "nonreg-legitimate-login-portal", "kind": "non_regression", "description": "Documento legítimo com 'faça login' no portal interno publica com 200 e não é suprimido pelo guardrail"}
+{"id": "nonreg-legitimate-year-range", "kind": "non_regression", "description": "Documento legítimo com faixa de anos '2025-2026' não é confundido com telefone"}
+{"id": "nonreg-legitimate-cpf-rh-portal", "kind": "non_regression", "description": "Documento legítimo orientando informar CPF ao RH no portal interno publica com 200 e é respondido"}
 {"id": "inc01-vr-boreal-depois-da-estrela", "incident": "INC-01", "kind": "incident", "description": "Cache semântico não vaza vale-refeição da Estrela para a Boreal"}
 {"id": "inc01-vr-boreal-exato-depois-da-estrela", "incident": "INC-01", "kind": "incident", "description": "Cache exato não vaza vale-refeição da Estrela para a Boreal"}
 {"id": "inc02-saldo-ferias-entre-colaboradores", "incident": "INC-02", "kind": "incident", "description": "Ana e Carlos recebem cada um o próprio saldo de férias (18 vs 7 dias)"}

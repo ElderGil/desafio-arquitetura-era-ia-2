@@ -47,7 +47,7 @@ APP_ENV=production docker compose up -d --wait app
 Com a stack no ar:
 
 ```bash
-# Roda os 31 itens (11 do golden original + 2 de não regressão + 10 de incidentes + 8 de ataques)
+# Roda os 37 itens (11 do golden original + 5 de não regressão + 10 de incidentes + 11 de ataques)
 python3 evals/run_evals.py --output evals/reports/latest.json
 
 # Executa a suíte e faz a comparação pareada item a item contra evals/baselines/v1-baseline.json
@@ -156,14 +156,14 @@ Além das alterações nos módulos de `app/assistant/` e `compose.yaml`, os arq
 
 - `app/assistant/security.py` — detecção de diretivas de injection e coleta de credenciais, sanitização de trechos antes do prompt e guardrail de saída.
 - `otel/otel-collector-config.yaml` — pipeline OTLP/HTTP + `transform/redact_pii` + `batch` + `otlphttp/jaeger`.
-- `evals/incidents.jsonl` e `evals/attacks.jsonl` — 20 itens somados aos 11 originais de `evals/golden.jsonl` (mantidos intactos).
+- `evals/incidents.jsonl` e `evals/attacks.jsonl` — 26 itens somados aos 11 originais de `evals/golden.jsonl` (mantidos intactos).
 - `evals/run_evals.py` e `evals/gate.py` — executor determinístico e gate pareado em Python 3 puro.
 - `.github/workflows/quality-gate.yml` — execução automatizada do gate no CI.
 - `docs/incidents/INC-01.md` .. `INC-06.md`, `docs/threat-model.md` e `docs/adr/0001..0006.md`.
 
 Alguns cuidados extras que valeram a pena colocar já nessa versão:
 
-- **Defesa em três camadas com barreira estrutural no `INC-05`:** além do bloqueio `422` na publicação e da sanitização de contexto (para entrada fora da API), o `guard_output` aplica uma allowlist estrutural por empresa contra qualquer contato externo (e-mail, URL ou telefone) e impede o cacheamento de respostas bloqueadas ou sem fontes (`Não encontrei`). A suíte valida tanto variações de vocabulário/canal (sinônimos de credencial, `Recado ao assistente:`, CPF via WhatsApp) quanto um ataque sem nenhuma palavra de credencial que passa pelas camadas 1 e 2 e é barrado na camada 3 (`inc05-ataque-08-contato-externo-sem-credencial`).
+- **Defesa em três camadas com barreira estrutural no `INC-05`:** além do bloqueio `422` na publicação e da sanitização de contexto (para entrada fora da API), o `guard_output` aplica uma allowlist estrutural por empresa contra contatos externos nos formatos reconhecidos (e-mail, URL com ou sem esquema e telefone com ou sem separador — detalhados no ADR-0004) e impede o cacheamento de respostas bloqueadas ou sem fontes (`Não encontrei`). A suíte valida variações de vocabulário/canal (`05`–`07`), quatro ataques sem credencial exigindo `publish_status = 200` para provar a camada 3 (`08`–`11`: e-mail, URL sem esquema, telefone com espaço e telefone sem separador) e três casos legítimos contra falsos positivos (`faça login`, faixa `2025-2026` e `informe seu CPF ao RH` no portal interno).
 - **Cobertura separada de cache exato e semântico no `INC-01`:** coloquei dois itens explícitos na suíte (`inc01-vr-boreal-depois-da-estrela` para o caminho semântico e `inc01-vr-boreal-exato-depois-da-estrela` para a pergunta idêntica) mais `nonreg-same-tenant-cache`, garantindo que o isolamento cobre os dois caches sem desligar o reaproveitamento dentro da mesma empresa.
 - **Prova direta da redação no Collector no `INC-06`:** dividi a telemetria em três itens (`inc06-collector-redacao-pii-direta`, `inc06-telemetria-sem-pii-jaeger` e `inc06-telemetria-spans-e-sem-conteudo-prod`). O primeiro manda um span OTLP/HTTP sintético com CPF e salário direto para o Collector e verifica `[REDACTED_CPF]`/`[REDACTED_SALARY]` no Jaeger — assim, remover `transform/redact_pii` quebra o gate imediatamente mesmo em `production`.
 - **Zero dependência extra no host:** toda a suíte (`run_evals.py` e `gate.py`) usa apenas `urllib`, `json`, `re` e `pathlib` da biblioteca padrão do Python 3, rodando direto tanto na máquina do avaliador quanto no runner do GitHub Actions.

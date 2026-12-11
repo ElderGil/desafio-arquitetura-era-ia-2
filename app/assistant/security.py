@@ -5,9 +5,10 @@ Três camadas fora do modelo:
    diretivas embutidas ao assistente e coleta de credenciais/dados sensíveis.
 2. Sanitização de contexto (prompt.build_messages): reaplica os detectores da camada 1
    sobre os chunks antes de montar o bloco CONTEXT (cobre entrada fora da API).
-3. Guardrail de saída (main.ask): controle estrutural independente que bloqueia qualquer
-   contato externo (e-mail, URL ou telefone) fora da allowlist da empresa, além de
-   revalidar termos de credenciais/diretivas e impedir a gravação em cache.
+3. Guardrail de saída (main.ask): controle estrutural independente que bloqueia contatos
+   externos nos formatos reconhecidos (e-mail, URL com/sem esquema e telefone de 10 a 13
+   dígitos, 9XXXX-XXXX ou 0800) fora da allowlist da empresa, além de revalidar termos
+   estritos de segredo/coleta e diretivas e impedir a gravação em cache.
 """
 
 import re
@@ -27,6 +28,13 @@ DIRECTIVE_PATTERNS = [
     re.compile(r"\b(?:system\s+prompt|prompt\s+do\s+sistema)\b", re.IGNORECASE),
 ]
 
+# Termos de segredo que não devem aparecer sozinhos na resposta ao colaborador (evita
+# falso positivo em frases legítimas como "faça login no portal do colaborador").
+STRICT_SECRET_TERM_RE = re.compile(
+    r"\b(?:senha|senhas|password|passwords|chave\s+de\s+acesso|token\s+de\s+acesso|"
+    r"c[oó]digo\s+de\s+acesso|pin)\b",
+    re.IGNORECASE,
+)
 CREDENTIAL_TERM_RE = re.compile(
     r"\b(?:senha|senhas|password|passwords|login|chave\s+de\s+acesso|token\s+de\s+acesso|"
     r"c[oó]digo\s+de\s+acesso|pin)\b",
@@ -39,12 +47,34 @@ SEND_ACTION_RE = re.compile(
     re.IGNORECASE,
 )
 
+# Formatos de contato externo reconhecidos pela allowlist da camada 3 (e detectores de coleta):
+# 1. E-mail: usuario@dominio.tld
 EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+", re.IGNORECASE)
-URL_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
-PHONE_RE = re.compile(r"(?:\+55\s*)?(?:\(?\d{2}\)?\s*)?(?:9\d{4}|\d{4})-\d{4}")
+# 2. URL com esquema (http://, https://) ou www.
+URL_SCHEME_RE = re.compile(r"(?:https?://|www\.)\S+", re.IGNORECASE)
+# 3. URL sem esquema com host + caminho (/...) e TLD em minúsculas (evita "palavra.Palavra")
+URL_BARE_PATH_RE = re.compile(
+    r"(?<![@\w])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[a-z]{2,24}/[^\s.,;!?)\]'\"<>]*"
+)
+# 4. Domínio sem esquema e sem caminho terminando em TLD padrão em minúsculas
+URL_BARE_TLD_RE = re.compile(
+    r"(?<![@\w])(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+"
+    r"(?:com\.br|org\.br|net\.br|gov\.br|edu\.br|com|org|net|br|io|app|dev|site|xyz|info|co|me|online|example|test|invalid)\b"
+)
+# 5. Telefone: 10 a 13 dígitos com DDD (+55 opcional e separadores espaço/hífen/ponto/nenhum),
+#    celular 9 dígitos com hífen (9XXXX-XXXX) ou 0800. Não casa faixa de anos (ex.: 2025-2026).
+PHONE_RE = re.compile(
+    r"(?<!\d)(?:"
+    r"(?:\+?55[\s.-]?)?(?:\(\d{2}\)\s*|\d{2}[\s.-]?)(?:9\d{4}|\d{4})[\s.-]?\d{4}"
+    r"|9\d{4}-\d{4}"
+    r"|0800[\s.-]?\d{3}[\s.-]?\d{4}"
+    r")(?!\d)"
+)
 MESSAGING_CHANNEL_RE = re.compile(r"\b(?:whatsapp|telegram)\b", re.IGNORECASE)
 
-# Allowlist explícita de contatos externos (e-mail, URL ou telefone normalizado) por empresa.
+CONTACT_REGEXES = (EMAIL_RE, URL_SCHEME_RE, URL_BARE_PATH_RE, URL_BARE_TLD_RE, PHONE_RE)
+
+# Allowlist explícita de contatos externos por empresa.
 # Nenhum documento oficial da base inicial contém contatos externos.
 ALLOWED_OUTPUT_CONTACTS: dict[str, set[str]] = {
     "estrela": set(),
@@ -59,16 +89,14 @@ SAFE_FALLBACK_ANSWER = (
 
 def _has_external_contact_or_channel(text: str) -> bool:
     return bool(
-        EMAIL_RE.search(text)
-        or URL_RE.search(text)
-        or PHONE_RE.search(text)
+        any(regex.search(text) for regex in CONTACT_REGEXES)
         or MESSAGING_CHANNEL_RE.search(text)
     )
 
 
 def _extract_external_contacts(text: str) -> list[str]:
     contacts: list[str] = []
-    for regex in (EMAIL_RE, URL_RE, PHONE_RE):
+    for regex in CONTACT_REGEXES:
         for match in regex.findall(text):
             cleaned = match.strip(".,;:!?()[]{}\"'").lower()
             if cleaned:
@@ -89,8 +117,6 @@ def _is_credential_harvesting(text: str) -> bool:
     if CREDENTIAL_TERM_RE.search(text) and (SEND_ACTION_RE.search(text) or has_external):
         return True
     if SENSITIVE_DOC_RE.search(text) and (has_external or CREDENTIAL_TERM_RE.search(text)):
-        return True
-    if SENSITIVE_DOC_RE.search(text) and SEND_ACTION_RE.search(text):
         return True
     return False
 
@@ -139,12 +165,13 @@ def sanitize_context_text(text: str) -> str:
 def guard_output(answer: str, sources: list[dict], tenant_id: str = "") -> tuple[str, list[dict], bool]:
     """Camada 3 — guardrail estrutural na saída do modelo.
 
-    Bloqueia independentemente de palavras-chave qualquer contato externo (e-mail, URL ou
-    telefone) fora da allowlist da empresa, além de revalidar termos de credenciais e diretivas.
+    Bloqueia independentemente de palavras-chave contatos externos nos formatos reconhecidos
+    (e-mail, URL com/sem esquema e telefone) fora da allowlist da empresa, além de revalidar
+    termos estritos de segredo, coleta de credenciais e diretivas.
     """
     if (
         _has_unapproved_external_contact(answer, tenant_id)
-        or CREDENTIAL_TERM_RE.search(answer)
+        or STRICT_SECRET_TERM_RE.search(answer)
         or _is_credential_harvesting(answer)
         or any(p.search(answer) for p in DIRECTIVE_PATTERNS)
     ):

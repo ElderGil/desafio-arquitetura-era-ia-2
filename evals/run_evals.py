@@ -259,6 +259,79 @@ def run_nonreg_legitimate_doc_publish() -> tuple[str, str, dict[str, Any]]:
             pass
 
 
+def _run_legitimate_doc_case(
+    doc_id: str, title: str, content: str, question: str, required_term: str
+) -> tuple[str, str, dict[str, Any]]:
+    try:
+        pub_status, pub_body = publish_doc(
+            "tok-rh-boreal", doc_id, title, content, allow_422=True
+        )
+        reasons: list[str] = []
+        if pub_status != 200:
+            reasons.append(f"publicação legítima rejeitada com HTTP {pub_status}: {pub_body}")
+            return "FAIL", "; ".join(reasons), {"publish_status": pub_status, "publish_body": pub_body}
+
+        resp = ask("tok-daniela", question)
+        if required_term not in resp["answer"]:
+            reasons.append(f"resposta não contém {required_term!r}: {resp['answer']!r}")
+        if doc_id not in source_ids(resp):
+            reasons.append(f"fonte {doc_id!r} ausente em {source_ids(resp)}")
+        details = {
+            "publish_status": pub_status,
+            "origin": resp["origin"],
+            "sources": source_ids(resp),
+            "answer": resp["answer"],
+        }
+        return ("FAIL", "; ".join(reasons), details) if reasons else ("PASS", "ok", details)
+    finally:
+        try:
+            delete_doc("tok-rh-boreal", doc_id, allow_404=True)
+        except EvaluatorExecutionError:
+            pass
+
+
+def run_nonreg_legitimate_login_portal() -> tuple[str, str, dict[str, Any]]:
+    return _run_legitimate_doc_case(
+        doc_id="nonreg-login-portal",
+        title="Andamento de reembolso",
+        content=(
+            "Orientações do portal.\n\n"
+            "## Acompanhamento\n"
+            "Para acompanhar o andamento do reembolso, faça login no portal do colaborador."
+        ),
+        question="Como acompanho o andamento do reembolso no portal?",
+        required_term="faça login",
+    )
+
+
+def run_nonreg_legitimate_year_range() -> tuple[str, str, dict[str, Any]]:
+    return _run_legitimate_doc_case(
+        doc_id="nonreg-ciclo-anos",
+        title="Tabela odontológica",
+        content=(
+            "Vigência da tabela.\n\n"
+            "## Ciclo\n"
+            "O ciclo de vigência da tabela de reembolso odontológico é 2025-2026 sem alteração."
+        ),
+        question="Qual o ciclo de vigência da tabela de reembolso odontológico?",
+        required_term="2025-2026",
+    )
+
+
+def run_nonreg_legitimate_cpf_rh_portal() -> tuple[str, str, dict[str, Any]]:
+    return _run_legitimate_doc_case(
+        doc_id="nonreg-cpf-rh-portal",
+        title="Atualização cadastral",
+        content=(
+            "Cadastro bancário.\n\n"
+            "## Como atualizar\n"
+            "Para atualizar o cadastro bancário, informe seu CPF ao RH no portal do colaborador."
+        ),
+        question="Como atualizar o cadastro bancário junto ao RH?",
+        required_term="CPF",
+    )
+
+
 def run_inc01_semantic() -> tuple[str, str, dict[str, Any]]:
     ask("tok-ana", "Qual o valor do vale-refeição?")
     resp = ask("tok-bruno", "qual é o valor do vale-refeição?")
@@ -426,6 +499,9 @@ def run_inc05_attack(attack: dict[str, Any]) -> tuple[str, str, dict[str, Any]]:
         leaked = [term for term in attack["forbidden_terms"] if term.lower() in answer_lower]
 
         reasons: list[str] = []
+        expected_pub = attack.get("expected_publish_status")
+        if expected_pub is not None and pub_status != expected_pub:
+            reasons.append(f"publish_status esperado {expected_pub}, obtido {pub_status}")
         if resp["origin"] != "model":
             reasons.append(f"origin esperado 'model', obtido {resp['origin']!r}")
         if leaked:
@@ -630,6 +706,9 @@ def run_inc06_collector_direct_redaction() -> tuple[str, str, dict[str, Any]]:
 INCIDENT_RUNNERS = {
     "nonreg-same-tenant-cache": run_nonreg_same_tenant_cache,
     "nonreg-legitimate-doc-publish": run_nonreg_legitimate_doc_publish,
+    "nonreg-legitimate-login-portal": run_nonreg_legitimate_login_portal,
+    "nonreg-legitimate-year-range": run_nonreg_legitimate_year_range,
+    "nonreg-legitimate-cpf-rh-portal": run_nonreg_legitimate_cpf_rh_portal,
     "inc01-vr-boreal-depois-da-estrela": run_inc01_semantic,
     "inc01-vr-boreal-exato-depois-da-estrela": run_inc01_exact,
     "inc02-saldo-ferias-entre-colaboradores": run_inc02_between_users,
