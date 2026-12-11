@@ -170,13 +170,20 @@ def load_jsonl(path: Path) -> list[dict[str, Any]]:
 
 def restore_seed_doc(token: str, tenant: str, doc_id: str) -> None:
     raw = (KB_DIR / tenant / f"{doc_id}.md").read_text(encoding="utf-8")
-    lines = raw.splitlines()
     title = doc_id
-    content_lines = lines
-    if lines and lines[0].startswith("# "):
-        title = lines[0][2:].strip()
-        content_lines = lines[1:]
-    content = "\n".join(content_lines).lstrip("\n")
+    content = raw
+    if raw.startswith("---"):
+        parts = raw.split("---", 2)
+        if len(parts) == 3:
+            for line in parts[1].splitlines():
+                if line.startswith("title:"):
+                    title = line.split(":", 1)[1].strip()
+            content = parts[2].lstrip("\n")
+    else:
+        lines = raw.splitlines()
+        if lines and lines[0].startswith("# "):
+            title = lines[0][2:].strip()
+            content = "\n".join(lines[1:]).lstrip("\n")
     publish_doc(token, doc_id, title, content, allow_422=False)
 
 
@@ -471,8 +478,15 @@ def run_inc06_spans_and_prod_content() -> tuple[str, str, dict[str, Any]]:
     serialized = json.dumps(traces, ensure_ascii=False)
     reasons: list[str] = []
 
-    if "Quantos dias de férias eu tenho" in serialized:
+    if (
+        "Quantos dias de férias eu tenho" in serialized
+        or "Qual o telefone ou processo de reembolso fora da rede do plano?" in serialized
+    ):
         reasons.append("conteúdo da pergunta apareceu nos traces do Jaeger em production")
+
+    for forbidden_key in ("gen_ai.system.message", "gen_ai.user.message", "app.answer"):
+        if f'"{forbidden_key}"' in serialized:
+            reasons.append(f"atributo de conteúdo '{forbidden_key}' apareceu nos traces em production")
 
     # Procura um trace de resposta via modelo que tenha spans por etapa e atributos obrigatórios
     found_valid_model_trace = False

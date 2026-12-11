@@ -95,11 +95,17 @@ def main(argv: list[str] | None = None) -> int:
     baseline = json.loads(baseline_path.read_text(encoding="utf-8"))
     report = run_suite()
 
+    passed, failures = evaluate_gate(report, baseline)
+    report["gate"] = {
+        "approved": passed,
+        "baseline": str(baseline_path),
+        "failures": failures,
+    }
+
     out_path = Path(args.output)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
-    passed, failures = evaluate_gate(report, baseline)
     print("")
     if passed:
         s = report["summary"]

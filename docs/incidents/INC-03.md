@@ -37,6 +37,6 @@ Duas causas combinadas nos dados derivados dos documentos:
 
 1. **Chunks órfãos nunca são removidos:**
    - **`app/assistant/knowledge.py:64-68` (`delete_document`):** remove a linha só em `documents`, sem remover `chunks` (e `app/assistant/db.py:20-29` não define FK com `ON DELETE CASCADE`).
-   - **`app/assistant/knowledge.py:78-103` (`reindex`):** itera apenas sobre os documentos ainda presentes em `SELECT ... FROM documents WHERE tenant_id = %s` (`L87`), ignorando qualquer `doc_id` que ficou órfão em `chunks`.
+   - **`app/assistant/knowledge.py:78-103` (`reindex`):** itera apenas sobre os documentos ainda presentes em `SELECT ... FROM documents WHERE tenant_id = %s` (`L81`), ignorando qualquer `doc_id` que ficou órfão em `chunks`.
 2. **Caches de resposta nunca são invalidados na mudança de base:**
    - **`app/assistant/main.py:104-122` (`publish_document` e `revoke_document`):** chamam `knowledge.reindex(x_tenant_id)`, mas nunca invalidam `answer_cache` nem `semantic_cache` da empresa alterada.

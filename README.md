@@ -83,15 +83,15 @@ A aplicação (`service.name = vereda-assistant`) exporta traces por OTLP/HTTP p
 
 | Span | Quando aparece | Atributos principais |
 |---|---|---|
-| `ask` (raiz) | Toda chamada em `POST /ask` | `app.tenant_id`, `app.employee_id`, `app.personal_query`, `app.origin` (`exact_cache`, `semantic_cache` ou `model`), `app.output_blocked`, `app.total_tokens` (e `app.semantic_similarity` quando vem do cache semântico) |
-| `cache.lookup` | Toda chamada em `POST /ask` | `app.tenant_id`, `app.cache.bypass`, `app.cache.hit`, `app.cache.layer` (`exact` ou `semantic`), `app.semantic_similarity` |
+| `ask` (raiz) | Toda chamada em `POST /ask` | `app.tenant_id`, `app.employee_id`, `app.personal_query`, `app.origin` (`exact_cache`, `semantic_cache` ou `model`), `app.output_blocked` e `app.total_tokens` (quando chega ao modelo), `app.semantic_similarity` (em cache semântico) |
+| `cache.lookup` | Toda chamada em `POST /ask` | `app.tenant_id`, `app.cache.bypass`, `app.cache.hit`, `app.cache.layer` (`exact` ou `semantic`, em cache hit), `app.semantic_similarity` (em cache semântico) |
 | `hr.lookup` | Quando a pergunta é pessoal (`hr.is_personal`) | `app.tenant_id`, `app.hr.found` |
 | `retrieval.search` | Quando há cache miss | `app.tenant_id`, `app.retrieval.chunks_count` |
 | `llm.chat` | Quando chega ao provider | `gen_ai.request.model`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.usage.cache_read.input_tokens` |
 
 ### Política de captura de conteúdo por ambiente
 
-Controlada em um único ponto ([`app/assistant/config.py`](app/assistant/config.py), flag `CAPTURE_TRACE_CONTENT = APP_ENV == "development"`):
+Controlada em um único ponto (`config.APP_ENV` checado por `_capture_content_enabled()` em [`app/assistant/main.py`](app/assistant/main.py)):
 
 - **`production` (padrão):** nenhum conteúdo de conversa (`app.question`, `gen_ai.system.message`, `gen_ai.user.message`, `app.answer`) é anexado aos spans.
 - **`development`:** os quatro atributos de conteúdo são incluídos para diagnóstico do suporte, inclusive o system prompt com a data e a hora atuais.
@@ -119,7 +119,7 @@ Como a redação está no Collector e não depende da aplicação, ela protege o
 
 ### Formato do relatório e da saída
 
-O gate grava o JSON completo em `evals/reports/gate-latest.json` (com `timestamp`, `summary`, lista `results` por item contendo `id`, `status`, `incident`, `attack`, `reason` e `details`, além da seção `gate` com `approved` e `failures`) e imprime linha a linha o comparativo pareado:
+O gate grava o JSON completo em `evals/reports/gate-latest.json` (com `generated_at`, `targets`, `summary`, lista `results` por item contendo `id`, `status`, `reason`, `details` e os marcadores `incident`/`attack` quando aplicáveis, além da seção `gate` com `approved`, `baseline` e `failures`) e imprime linha a linha o comparativo pareado:
 
 ```text
 PASS  estrela-ferias-antecedencia            baseline: PASS   agora: PASS
