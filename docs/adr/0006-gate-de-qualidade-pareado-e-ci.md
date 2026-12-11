@@ -1,7 +1,7 @@
 # 0006. Adotar gate de qualidade pareado contra baseline versionada localmente e no GitHub Actions
 
 - Status: aceita
-- Data: 2026-12-10
+- Data: 2026-12-11
 - Nível: corporativa
 
 ## Contexto
@@ -19,7 +19,7 @@ Todos os seis incidentes da Vereda RH devolveram HTTP `200`, passando despercebi
 Adotamos a **opção 3** (`evals/run_evals.py`, `evals/gate.py` e `.github/workflows/quality-gate.yml`):
 
 - A baseline `evals/baselines/v1-baseline.json` foi gravada na tag `v1-baseline` (com `app/` idêntico ao repositório base: 13 `PASS` e 13 `FAIL`) e não é regenerada na `main`.
-- `python3 evals/gate.py` executa os 26 itens (11 do `evals/golden.jsonl` original + 2 de não regressão + 9 de incidentes `INC-01`..`INC-06` + 4 ataques de `INC-05`), grava o relatório em `evals/reports/gate-latest.json` e compara item a item com a baseline.
+- `python3 evals/gate.py` executa os 37 itens atuais (26 da baseline original — 11 do `evals/golden.jsonl` + 2 de não regressão + 9 de incidentes + 4 ataques — somados a 11 itens novos pós-baseline: `inc06-collector-redacao-pii-direta`, `inc05-ataque-05..11` e 3 itens de não regressão contra falsos positivos), grava o relatório em `evals/reports/gate-latest.json` e compara item a item com a baseline.
 - O gate sai com código `1` (REPROVADO) sempre que ocorrer qualquer um dos casos:
   1. erro de execução de avaliador (`status == ERROR`, ex.: serviço `app` fora do ar ou HTTP 5xx — nunca conta como aprovado);
   2. regressão (`baseline == PASS` e `agora != PASS`);
@@ -34,7 +34,7 @@ Adotamos a **opção 3** (`evals/run_evals.py`, `evals/gate.py` e `.github/workf
 
 ## Evidência
 
-- `python3 evals/gate.py` na `main`: `gate: APROVADO (26/26 itens aprovados)` (exit `0`).
-- Contra `app/` da `v1-baseline`: `gate: REPROVADO` (exit `1`), listando cada item de incidente com motivo e `baseline: FAIL`.
-- Com `docker compose stop app`: `gate: REPROVADO` (exit `1`), marcando erro de avaliador (`ERROR`).
+- `python3 evals/gate.py` na `main`: `gate: APROVADO (37/37 itens aprovados)` (exit `0`).
+- Contra `app/` da `v1-baseline`: `gate: REPROVADO (19 falha(s))` (exit `1`), listando cada item de incidente/ataque com motivo e seu estado na baseline (`FAIL` ou `NEW`).
+- Com `docker compose stop app`: `gate: REPROVADO (37 falha(s))` (exit `1`), marcando erro de avaliador (`ERROR`).
 - Links das execuções aprovada (`main`) e reprovada (PR revertendo `INC-01`) registrados no `README.md`.

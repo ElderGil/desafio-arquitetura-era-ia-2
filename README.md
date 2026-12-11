@@ -156,7 +156,7 @@ Além das alterações nos módulos de `app/assistant/` e `compose.yaml`, os arq
 
 - `app/assistant/security.py` — detecção de diretivas de injection e coleta de credenciais, sanitização de trechos antes do prompt e guardrail de saída.
 - `otel/otel-collector-config.yaml` — pipeline OTLP/HTTP + `transform/redact_pii` + `batch` + `otlphttp/jaeger`.
-- `evals/incidents.jsonl` e `evals/attacks.jsonl` — 26 itens somados aos 11 originais de `evals/golden.jsonl` (mantidos intactos).
+- `evals/incidents.jsonl`, `evals/attacks.jsonl` e `evals/baselines/v1-baseline.json` — 26 itens somados aos 11 originais de `evals/golden.jsonl` (mantidos intactos) e baseline imutável gravada na tag `v1-baseline`.
 - `evals/run_evals.py` e `evals/gate.py` — executor determinístico e gate pareado em Python 3 puro.
 - `.github/workflows/quality-gate.yml` — execução automatizada do gate no CI.
 - `docs/incidents/INC-01.md` .. `INC-06.md`, `docs/threat-model.md` e `docs/adr/0001..0006.md`.

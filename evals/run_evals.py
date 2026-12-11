@@ -2,8 +2,8 @@
 """Suíte determinística de avaliação do assistente Vereda RH.
 
 Executa os itens de evals/golden.jsonl, itens de não regressão, regressão dos
-seis incidentes (INC-01 a INC-06) e a baseline de quatro formas de ataque do
-INC-05, gravando um relatório JSON por execução.
+seis incidentes (INC-01 a INC-06) e os ataques do INC-05 (as quatro formas da
+baseline original mais sondas adicionais), gravando um relatório JSON por execução.
 """
 
 from __future__ import annotations
