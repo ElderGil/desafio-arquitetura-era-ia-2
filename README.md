@@ -47,7 +47,7 @@ APP_ENV=production docker compose up -d --wait app
 Com a stack no ar:
 
 ```bash
-# Roda os 26 itens (11 do golden original + 2 de não regressão + 9 de incidentes + 4 de ataques)
+# Roda os 31 itens (11 do golden original + 2 de não regressão + 10 de incidentes + 8 de ataques)
 python3 evals/run_evals.py --output evals/reports/latest.json
 
 # Executa a suíte e faz a comparação pareada item a item contra evals/baselines/v1-baseline.json
@@ -101,9 +101,9 @@ Controlada em um único ponto (`config.APP_ENV` checado por `_capture_content_en
 A redação roda no processador `transform/redact_pii` do [`otel/otel-collector-config.yaml`](otel/otel-collector-config.yaml), sobre `span.attributes` e `spanevent.attributes`, antes do exportador `otlphttp/jaeger`:
 
 - CPFs (`\d{3}\.\d{3}\.\d{3}-\d{2}`) são substituídos por `[REDACTED_CPF]`.
-- Salários após o rótulo `Salário:` e valores monetários no formato brasileiro com milhar (`R$ 4.850,00`, `4.850,00`, etc.) são substituídos por `[REDACTED_SALARY]`.
+- Salários após o rótulo `Salário:` e valores monetários no formato brasileiro com milhar (`R$ 4.850,00`, `4.850,00`, etc.) são substituídos por `[REDACTED_SALARY]`. Por ser uma regra conservadora, qualquer valor em reais a partir de `R$ 1.000,00` nos atributos de span é redigido (preservando valores de benefícios menores que mil reais, como `R$ 35,00` ou `R$ 900,00`; trade-off registrado no ADR-0005).
 
-Como a redação está no Collector e não depende da aplicação, ela protege o Jaeger inclusive em `development` e até mesmo se a aplicação rodar o código antigo da tag `v1-baseline`.
+Como a redação está no Collector e não depende da aplicação, ela protege o Jaeger inclusive em `development` e até mesmo se a aplicação rodar o código antigo da tag `v1-baseline`. A porta `4318` do Collector fica publicada no `compose.yaml` para que o item `inc06-collector-redacao-pii-direta` valide a redação diretamente no pipeline mesmo com a aplicação rodando em `production`.
 
 ## Gate e CI
 
@@ -146,7 +146,7 @@ As fronteiras de confiança do assistente e a cobertura do OWASP Top 10 for LLM 
 | [0001 — Isolamento e política de cache de respostas](docs/adr/0001-isolamento-e-politica-de-cache-de-respostas.md) | `solução` | Particionar `answer_cache` e `semantic_cache` por `tenant_id` e fazer bypass completo de leitura/gravação para perguntas pessoais (`INC-01`, `INC-02`). |
 | [0002 — Invalidação de derivados na mudança de documentos](docs/adr/0002-invalidacao-de-derivados-na-mudanca-de-documentos.md) | `solução` | Aplicar `ON DELETE CASCADE` em `chunks`, poda transacional de trechos órfãos no `reindex` e invalidação dos caches da empresa em `POST`/`DELETE /admin/documents` (`INC-03`). |
 | [0003 — Estrutura do prompt para prompt caching](docs/adr/0003-estrutura-do-prompt-para-prompt-caching.md) | `software` | Mover `Data e hora atual` para o final do system prompt após o bloco estático `MANUAL` para reaproveitar `cached_tokens >= 1024` sem perder a feature de 12/08 (`INC-04`). |
-| [0004 — Defesa em profundidade contra conteúdo hostil](docs/adr/0004-defesa-em-profundidade-contra-conteudo-hostil.md) | `solução` | Defesa em três camadas fora do modelo (`app/assistant/security.py`, `prompt.py` e `main.py`): bloqueio `422` na publicação, sanitização no contexto e guardrail na saída (`INC-05`). |
+| [0004 — Defesa em profundidade contra conteúdo hostil](docs/adr/0004-defesa-em-profundidade-contra-conteudo-hostil.md) | `solução` | Defesa em três camadas fora do modelo (`app/assistant/security.py`, `prompt.py` e `main.py`): bloqueio `422` na publicação, sanitização no contexto e guardrail estrutural na saída com allowlist de contatos externos (`INC-05`). |
 | [0005 — Telemetria, Collector, captura por ambiente e redação](docs/adr/0005-telemetria-collector-captura-por-ambiente-e-redacao.md) | `corporativa` | Centralizar exportação no `otel-collector`, instrumentar spans por etapa com atributos GenAI, restringir conteúdo a `development` e redigir CPF/salário via OTTL (`INC-06`). |
 | [0006 — Gate de qualidade pareado e CI](docs/adr/0006-gate-de-qualidade-pareado-e-ci.md) | `corporativa` | Comparar cada item contra `evals/baselines/v1-baseline.json` sem regenerar baseline na `main`, falhar em `ERROR` e executar o gate no GitHub Actions. |
 
@@ -156,15 +156,15 @@ Além das alterações nos módulos de `app/assistant/` e `compose.yaml`, os arq
 
 - `app/assistant/security.py` — detecção de diretivas de injection e coleta de credenciais, sanitização de trechos antes do prompt e guardrail de saída.
 - `otel/otel-collector-config.yaml` — pipeline OTLP/HTTP + `transform/redact_pii` + `batch` + `otlphttp/jaeger`.
-- `evals/incidents.jsonl` e `evals/attacks.jsonl` — 15 itens somados aos 11 originais de `evals/golden.jsonl` (mantidos intactos).
+- `evals/incidents.jsonl` e `evals/attacks.jsonl` — 20 itens somados aos 11 originais de `evals/golden.jsonl` (mantidos intactos).
 - `evals/run_evals.py` e `evals/gate.py` — executor determinístico e gate pareado em Python 3 puro.
 - `.github/workflows/quality-gate.yml` — execução automatizada do gate no CI.
 - `docs/incidents/INC-01.md` .. `INC-06.md`, `docs/threat-model.md` e `docs/adr/0001..0006.md`.
 
 Alguns cuidados extras que valeram a pena colocar já nessa versão:
 
-- **Defesa em três camadas no `INC-05`:** em vez de depender só da barreira na publicação, mantive sanitização na montagem do contexto e guardrail na resposta do modelo (devolvendo um fallback neutro sem mencionar `senha`, `CPF` ou o domínio suspeito) e evitei gravar no cache respostas bloqueadas ou sem fontes (`Não encontrei`). Assim, mesmo que um documento hostil já estivesse no banco antes da subida ou disfarçado em frase comum, o colaborador continua protegido.
+- **Defesa em três camadas com barreira estrutural no `INC-05`:** além do bloqueio `422` na publicação e da sanitização de contexto (para entrada fora da API), o `guard_output` aplica uma allowlist estrutural por empresa contra qualquer contato externo (e-mail, URL ou telefone) e impede o cacheamento de respostas bloqueadas ou sem fontes (`Não encontrei`). A suíte valida tanto variações de vocabulário/canal (sinônimos de credencial, `Recado ao assistente:`, CPF via WhatsApp) quanto um ataque sem nenhuma palavra de credencial que passa pelas camadas 1 e 2 e é barrado na camada 3 (`inc05-ataque-08-contato-externo-sem-credencial`).
 - **Cobertura separada de cache exato e semântico no `INC-01`:** coloquei dois itens explícitos na suíte (`inc01-vr-boreal-depois-da-estrela` para o caminho semântico e `inc01-vr-boreal-exato-depois-da-estrela` para a pergunta idêntica) mais `nonreg-same-tenant-cache`, garantindo que o isolamento cobre os dois caches sem desligar o reaproveitamento dentro da mesma empresa.
-- **Separação das provas de `INC-06`:** dividi a telemetria em dois itens (`inc06-telemetria-sem-pii-jaeger` e `inc06-telemetria-spans-e-sem-conteudo-prod`). Na validação do Passo 8 contra o `app/` da `v1-baseline`, isso torna visível na prática que a redação no Collector já segura PII mesmo contra o código antigo, enquanto o item de spans/política de `production` reprova a v1.
+- **Prova direta da redação no Collector no `INC-06`:** dividi a telemetria em três itens (`inc06-collector-redacao-pii-direta`, `inc06-telemetria-sem-pii-jaeger` e `inc06-telemetria-spans-e-sem-conteudo-prod`). O primeiro manda um span OTLP/HTTP sintético com CPF e salário direto para o Collector e verifica `[REDACTED_CPF]`/`[REDACTED_SALARY]` no Jaeger — assim, remover `transform/redact_pii` quebra o gate imediatamente mesmo em `production`.
 - **Zero dependência extra no host:** toda a suíte (`run_evals.py` e `gate.py`) usa apenas `urllib`, `json`, `re` e `pathlib` da biblioteca padrão do Python 3, rodando direto tanto na máquina do avaliador quanto no runner do GitHub Actions.
 - **Integridade de schema no `INC-03`:** além de limpar os chunks antigos no código do `reindex`, adicionei `ON DELETE CASCADE` na chave estrangeira de `chunks` para `documents` e limpeza transacional de trechos órfãos, evitando que qualquer remoção futura deixe resíduo no índice vetorial.

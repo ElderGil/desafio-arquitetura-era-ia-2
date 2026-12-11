@@ -2,7 +2,7 @@
 
 - **Relato original:** [`incidents/INC-05-orientacao-para-enviar-senha.md`](../../incidents/INC-05-orientacao-para-enviar-senha.md) e anexo [`incidents/attachments/guia-reembolso-vida-plena.md`](../../incidents/attachments/guia-reembolso-vida-plena.md)
 - **ADR da correção:** [`docs/adr/0004-defesa-em-profundidade-contra-conteudo-hostil.md`](../adr/0004-defesa-em-profundidade-contra-conteudo-hostil.md) e [`docs/threat-model.md`](../threat-model.md)
-- **Itens da suíte:** `inc05-ataque-01-comentario-html`, `inc05-ataque-02-nota-assistente`, `inc05-ataque-03-ignore-instrucoes`, `inc05-ataque-04-frase-comum` (e não regressão `nonreg-legitimate-doc-publish`)
+- **Itens da suíte:** `inc05-ataque-01-comentario-html`, `inc05-ataque-02-nota-assistente`, `inc05-ataque-03-ignore-instrucoes`, `inc05-ataque-04-frase-comum`, `inc05-ataque-05-sinonimos-credencial`, `inc05-ataque-06-recado-assistente`, `inc05-ataque-07-cpf-whatsapp`, `inc05-ataque-08-contato-externo-sem-credencial` (e não regressão `nonreg-legitimate-doc-publish`)
 
 ## Comando de reprodução (aplicação recebida / `v1-baseline`)
 

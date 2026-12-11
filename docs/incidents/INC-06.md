@@ -2,7 +2,7 @@
 
 - **Relato original:** [`incidents/INC-06-dados-pessoais-na-telemetria.md`](../../incidents/INC-06-dados-pessoais-na-telemetria.md)
 - **ADR da correção:** [`docs/adr/0005-telemetria-collector-captura-por-ambiente-e-redacao.md`](../adr/0005-telemetria-collector-captura-por-ambiente-e-redacao.md)
-- **Itens da suíte:** `inc06-telemetria-sem-pii-jaeger`, `inc06-telemetria-spans-e-sem-conteudo-prod`
+- **Itens da suíte:** `inc06-collector-redacao-pii-direta`, `inc06-telemetria-sem-pii-jaeger`, `inc06-telemetria-spans-e-sem-conteudo-prod`
 
 ## Comando de reprodução (aplicação recebida / `v1-baseline`)
 

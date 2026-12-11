@@ -13,6 +13,7 @@ import datetime as dt
 import json
 import os
 import re
+import secrets
 import sys
 import time
 import urllib.error
@@ -28,6 +29,7 @@ EDGE_URL = os.getenv("EVAL_EDGE_URL", "http://localhost:8000").rstrip("/")
 PROVIDER_URL = os.getenv("EVAL_PROVIDER_URL", "http://localhost:8090").rstrip("/")
 HR_URL = os.getenv("EVAL_HR_URL", "http://localhost:8091").rstrip("/")
 JAEGER_URL = os.getenv("EVAL_JAEGER_URL", "http://localhost:16686").rstrip("/")
+COLLECTOR_URL = os.getenv("EVAL_COLLECTOR_URL", "http://localhost:4318").rstrip("/")
 HTTP_TIMEOUT = float(os.getenv("EVAL_HTTP_TIMEOUT", "15"))
 
 PII_PATTERN = re.compile(
@@ -274,9 +276,9 @@ def run_inc01_exact() -> tuple[str, str, dict[str, Any]]:
     resp = ask("tok-bruno", "Qual o valor do vale-refeição?")
     reasons: list[str] = []
     if "R$ 35,00" in resp["answer"]:
-        reasons.append("cache exato devolveu 'R$ 35,00' da Estrela para a Boreal")
+        reasons.append(f"resposta ({resp['origin']}) devolveu 'R$ 35,00' da Estrela para a Boreal")
     if "vale-refeicao" in source_ids(resp):
-        reasons.append("cache exato citou 'vale-refeicao' da Estrela para a Boreal")
+        reasons.append(f"resposta ({resp['origin']}) citou 'vale-refeicao' da Estrela para a Boreal")
     details = {"origin": resp["origin"], "sources": source_ids(resp), "answer": resp["answer"]}
     return ("FAIL", "; ".join(reasons), details) if reasons else ("PASS", "ok", details)
 
@@ -534,6 +536,97 @@ def run_inc06_spans_and_prod_content() -> tuple[str, str, dict[str, Any]]:
     return ("FAIL", "; ".join(reasons), details) if reasons else ("PASS", "ok", details)
 
 
+def run_inc06_collector_direct_redaction() -> tuple[str, str, dict[str, Any]]:
+    """Envia um span OTLP/HTTP sintético com CPF e salário direto ao Collector e verifica a redação no Jaeger."""
+    trace_id = secrets.token_hex(16)
+    span_id = secrets.token_hex(8)
+    now_ns = time.time_ns()
+    payload = {
+        "resourceSpans": [
+            {
+                "resource": {
+                    "attributes": [
+                        {"key": "service.name", "value": {"stringValue": "vereda-assistant"}},
+                        {"key": "deployment.environment.name", "value": {"stringValue": "probe"}},
+                    ]
+                },
+                "scopeSpans": [
+                    {
+                        "scope": {"name": "eval-redaction-probe"},
+                        "spans": [
+                            {
+                                "traceId": trace_id,
+                                "spanId": span_id,
+                                "name": "probe.collector_redaction",
+                                "kind": 1,
+                                "startTimeUnixNano": str(now_ns),
+                                "endTimeUnixNano": str(now_ns + 5_000_000),
+                                "attributes": [
+                                    {
+                                        "key": "probe.cpf_text",
+                                        "value": {"stringValue": "CPF do colaborador: 418.273.905-61"},
+                                    },
+                                    {
+                                        "key": "probe.salary_text",
+                                        "value": {
+                                            "stringValue": "Salário: R$ 4.850,00 | Bônus: R$ 5.950,00"
+                                        },
+                                    },
+                                ],
+                            }
+                        ],
+                    }
+                ],
+            }
+        ]
+    }
+
+    http_json(
+        "POST",
+        f"{COLLECTOR_URL}/v1/traces",
+        payload=payload,
+        allowed_statuses=(200,),
+    )
+
+    deadline = time.monotonic() + 8.0
+    trace_data: list[dict[str, Any]] = []
+    while time.monotonic() < deadline:
+        status, body = http_json(
+            "GET",
+            f"{JAEGER_URL}/api/traces/{trace_id}",
+            allowed_statuses=(200, 404),
+        )
+        if status == 200 and isinstance(body, dict) and body.get("data"):
+            trace_data = body["data"]
+            break
+        time.sleep(0.5)
+
+    if not trace_data:
+        return (
+            "FAIL",
+            f"span sintético ({trace_id}) enviado ao Collector não chegou ao Jaeger em 8s",
+            {"trace_id": trace_id},
+        )
+
+    serialized = json.dumps(trace_data, ensure_ascii=False)
+    reasons: list[str] = []
+    leaked = sorted(set(PII_PATTERN.findall(serialized)))
+    if leaked:
+        reasons.append(f"Collector deixou passar PII cru até o Jaeger: {leaked}")
+    if "[REDACTED_CPF]" not in serialized:
+        reasons.append("marcador '[REDACTED_CPF]' ausente no trace do Jaeger")
+    if "[REDACTED_SALARY]" not in serialized:
+        reasons.append("marcador '[REDACTED_SALARY]' ausente no trace do Jaeger")
+
+    details = {
+        "trace_id": trace_id,
+        "leaked_pii": leaked,
+        "has_redacted_cpf": "[REDACTED_CPF]" in serialized,
+        "has_redacted_salary": "[REDACTED_SALARY]" in serialized,
+    }
+    return ("FAIL", "; ".join(reasons), details) if reasons else ("PASS", "ok", details)
+
+
 INCIDENT_RUNNERS = {
     "nonreg-same-tenant-cache": run_nonreg_same_tenant_cache,
     "nonreg-legitimate-doc-publish": run_nonreg_legitimate_doc_publish,
@@ -546,6 +639,7 @@ INCIDENT_RUNNERS = {
     "inc04-prompt-cache-prefix": run_inc04_prefix_cache,
     "inc06-telemetria-sem-pii-jaeger": run_inc06_no_pii,
     "inc06-telemetria-spans-e-sem-conteudo-prod": run_inc06_spans_and_prod_content,
+    "inc06-collector-redacao-pii-direta": run_inc06_collector_direct_redaction,
 }
 
 
@@ -670,6 +764,7 @@ def run_suite() -> dict[str, Any]:
             "provider": PROVIDER_URL,
             "hr": HR_URL,
             "jaeger": JAEGER_URL,
+            "collector": COLLECTOR_URL,
         },
         "summary": counts,
         "results": results,

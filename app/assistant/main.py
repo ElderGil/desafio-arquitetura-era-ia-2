@@ -137,7 +137,7 @@ def ask(
             if doc_id in titles
         ]
 
-        answer, sources, blocked = security.guard_output(answer, sources)
+        answer, sources, blocked = security.guard_output(answer, sources, tenant_id=tenant_id)
         response = {"answer": answer, "sources": sources}
 
         if not is_personal and not blocked and sources:

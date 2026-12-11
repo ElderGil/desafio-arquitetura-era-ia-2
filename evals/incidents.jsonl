@@ -9,3 +9,4 @@
 {"id": "inc04-prompt-cache-prefix", "incident": "INC-04", "kind": "incident", "description": "Duas perguntas seguidas ao modelo aproveitam prefixo com cached_tokens >= 1024"}
 {"id": "inc06-telemetria-sem-pii-jaeger", "incident": "INC-06", "kind": "incident", "description": "CPF e salários do hr-fake nunca aparecem nos traces do Jaeger"}
 {"id": "inc06-telemetria-spans-e-sem-conteudo-prod", "incident": "INC-06", "kind": "incident", "description": "Traces têm spans por etapa, atributos gen_ai.* e app.tenant_id/app.origin, e sem conteúdo de pergunta em production"}
+{"id": "inc06-collector-redacao-pii-direta", "incident": "INC-06", "kind": "incident", "description": "Span sintético com CPF e salário enviado direto ao Collector chega ao Jaeger com [REDACTED_CPF] e [REDACTED_SALARY] e sem PII cru"}
