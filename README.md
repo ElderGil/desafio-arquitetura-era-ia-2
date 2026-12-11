@@ -134,7 +134,7 @@ gate: REPROVADO (2 falha(s); relatório em .../evals/reports/gate-latest.json)
 
 O workflow [`.github/workflows/quality-gate.yml`](.github/workflows/quality-gate.yml) sobe a stack via Docker Compose, roda `python3 evals/gate.py`, publica `evals/reports/gate-latest.json` como artifact e derruba o ambiente em todo `push` e `pull_request`:
 
-- **Execução aprovada na `main` (31/31 itens aprovados):** [Actions Run #48856919851](https://github.com/ElderGil/desafio-arquitetura-era-ia-2/actions/runs/48856919851)
+- **Execução aprovada na `main` (37/37 itens aprovados):** [Actions Run #48863369064](https://github.com/ElderGil/desafio-arquitetura-era-ia-2/actions/runs/48863369064)
 - **Execução reprovada por regressão intencional (PR `#1`, revertendo o filtro de `tenant_id` no cache semântico — `INC-01`):** [Actions Run #48628727598](https://github.com/ElderGil/desafio-arquitetura-era-ia-2/actions/runs/48628727598)
 
 ## Mapa de decisões
