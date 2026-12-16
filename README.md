@@ -134,7 +134,7 @@ gate: REPROVADO (2 falha(s); relatório em .../evals/reports/gate-latest.json)
 
 O workflow [`.github/workflows/quality-gate.yml`](.github/workflows/quality-gate.yml) sobe a stack via Docker Compose, roda `python3 evals/gate.py`, publica `evals/reports/gate-latest.json` como artifact e derruba o ambiente em todo `push` e `pull_request`:
 
-- **Execução aprovada na `main` (37/37 itens aprovados):** [Actions Run #48863369064](https://github.com/ElderGil/desafio-arquitetura-era-ia-2/actions/runs/48863369064)
+- **Execução aprovada na `main` (37/37 itens aprovados):** [Actions Run #48873758249](https://github.com/ElderGil/desafio-arquitetura-era-ia-2/actions/runs/48873758249) (último commit de código `45654bd` também aprovado em [#48863369064](https://github.com/ElderGil/desafio-arquitetura-era-ia-2/actions/runs/48863369064))
 - **Execução reprovada por regressão intencional (PR `#1`, revertendo o filtro de `tenant_id` no cache semântico — `INC-01`):** [Actions Run #48628727598](https://github.com/ElderGil/desafio-arquitetura-era-ia-2/actions/runs/48628727598)
 
 ## Mapa de decisões
@@ -159,7 +159,7 @@ Além das alterações nos módulos de `app/assistant/` e `compose.yaml`, os arq
 - `evals/incidents.jsonl`, `evals/attacks.jsonl` e `evals/baselines/v1-baseline.json` — 26 itens somados aos 11 originais de `evals/golden.jsonl` (mantidos intactos) e baseline imutável gravada na tag `v1-baseline`.
 - `evals/run_evals.py` e `evals/gate.py` — executor determinístico e gate pareado em Python 3 puro.
 - `.github/workflows/quality-gate.yml` — execução automatizada do gate no CI.
-- `docs/incidents/INC-01.md` .. `INC-06.md`, `docs/threat-model.md` e `docs/adr/0001..0006.md`.
+- `docs/incidents/INC-01.md` .. `INC-06.md`, `docs/threat-model.md` e `docs/adr/0001-*.md` .. `0006-*.md` (linkados na tabela acima).
 
 Alguns cuidados extras que valeram a pena colocar já nessa versão:
 
@@ -171,10 +171,10 @@ Alguns cuidados extras que valeram a pena colocar já nessa versão:
 
 ## Observação: revisão em par com o agent-revisor
 
-Esta entrega passou pelo processo de revisão em par que uso nos meus projetos com o [agent-revisor](https://github.com/ElderGil/agent-revisor): quem constrói não dá veredito sobre o próprio trabalho. O Antigravity construiu, o Claude Code auditou de forma independente em clone limpo (rodando os 9 passos do roteiro do avaliador, controles negativos e sondas adversariais extras) e eu decidi no portão.
+Esta entrega passou pelo processo de revisão em par que uso nos meus projetos com o [agent-revisor](https://github.com/ElderGil/agent-revisor): quem constrói não dá veredito sobre o próprio trabalho. O Antigravity (`Gemini 4 Neon`, `high`) construiu, o Claude Code (`Opus 5.5`, `high`) auditou de forma independente em clone limpo (rodando os 9 passos do roteiro do avaliador, controles negativos e sondas adversariais extras) e eu decidi no portão.
 
-| Rodada | Commit | Veredito do auditor (Claude Code) | O que mudou por causa dela |
+| Rodada | Commit | Veredito do auditor (Claude Code — Opus 5.5 high) | O que mudou por causa dela |
 |---|---|---|---|
-| 1 | `d0b70da` | rejeitado (2 achados) | Todos os 9 passos do roteiro passaram, mas o auditor mostrou que a camada 3 do `INC-05` repetia as regex da camada 1 (`ACH-001`) e que o gate não detectava remoção de `transform/redact_pii` em `production` (`ACH-002`). Adicionei allowlist estrutural de contatos externos em `guard_output`, porta `4318` no Collector + sonda OTLP sintética `inc06-collector-redacao-pii-direta`, novos ataques `05`–`08` e ajustes `O1`–`O4` (`590b4c2`, `d0a514a`, `aae1d1c`). |
-| 2 | `aae1d1c` | rejeitado / impasse (`ACH-001`) | `ACH-002`, `O1`–`O4`, sondas `05`–`07` e ataque `08` fecharam, mas URL sem esquema e telefone com espaço ou sem separador passavam pela camada 3 (`C1`–`C3`), além de 3 falsos positivos (`O5`) e ausência de checagem de `publish_status=200` no ataque `08` (`O6`). Decidi devolver no portão: ampliei `URL_BARE_PATH_RE`, `URL_BARE_TLD_RE` e `PHONE_RE`, eliminei os falsos positivos (`faça login`, `2025-2026`, `informe seu CPF ao RH`), adicionei os itens `C1`–`C3`, `O5` e `O6` na suíte (`37` itens) e alinhei `ADR-0004` e `threat-model.md` com os formatos exatos e contato ofuscado no risco residual 1 (`45654bd`, `4462767`). |
-| 3 | `4462767` | aprovado sem bloqueadores | `ACH-001` e `ACH-002` fechados, `O1`–`O6` atendidos, gate `37/37` na `main` (e no CI [#48863369064](https://github.com/ElderGil/desafio-arquitetura-era-ia-2/actions/runs/48863369064)), todos os 11 ataques reprovando na `v1-baseline -- app` e `37 ERROR` com `app` parado. |
+| 1 | `d0b70da` | rejeitado (2 achados) | Todos os 9 passos do roteiro passaram, mas o auditor mostrou que a camada 3 do `INC-05` repetia as regex da camada 1 e que o gate não detectava remoção de `transform/redact_pii` em `production`. Adicionei allowlist estrutural de contatos externos em `guard_output`, porta `4318` no Collector + sonda OTLP sintética `inc06-collector-redacao-pii-direta`, novos ataques `05`–`08` e ajustes no threat model e nos motivos de cache (`590b4c2`, `d0a514a`, `aae1d1c`). |
+| 2 | `aae1d1c` | rejeitado (ajuste na camada 3) | A sonda do Collector, as sondas `05`–`07` e o ataque `08` fecharam, mas URL sem esquema e telefone com espaço ou sem separador passavam pela camada 3, além de 3 falsos positivos e falta de checagem de `publish_status=200` no ataque `08`. Decidi devolver no portão: ampliei `URL_BARE_PATH_RE`, `URL_BARE_TLD_RE` e `PHONE_RE`, eliminei os falsos positivos (`faça login`, `2025-2026`, `informe seu CPF ao RH`), adicionei os itens `inc05-ataque-09..11`, `nonreg-legitimate-*` e a checagem de `publish_status=200` na suíte (`37` itens) e alinhei `ADR-0004` e `threat-model.md` com os formatos exatos e contato ofuscado no risco residual 1 (`45654bd`, `4462767`). |
+| 3 | `4462767` | aprovado sem bloqueadores | Os dois achados e todas as observações fecharam, gate `37/37` na `main` (CI [#48863369064](https://github.com/ElderGil/desafio-arquitetura-era-ia-2/actions/runs/48863369064) e [#48873758249](https://github.com/ElderGil/desafio-arquitetura-era-ia-2/actions/runs/48873758249)), todos os 11 ataques reprovando na `v1-baseline -- app` e `37 ERROR` com `app` parado. |
